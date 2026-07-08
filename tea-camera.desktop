@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=红茶发酵拍照
+Name[en]=Tea Fermentation Camera
+Comment=红茶发酵度检测数据采集工具
+Comment[en]=Data collection tool for black tea fermentation detection
+Exec=/usr/bin/python3 /opt/tea-camera/tea_camera.py --fullscreen
+Icon=/opt/tea-camera/icon.png
+Terminal=false
+Categories=Education;Science;Photography;
+StartupNotify=true
+StartupWMClass=tea_camera
