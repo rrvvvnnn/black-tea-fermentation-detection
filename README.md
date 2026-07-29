@@ -2,53 +2,31 @@
 
 基于 **RK3588 (ELF 2 开发板)** 的红茶发酵度实时检测系统，使用主动多光谱照明（R 660nm / G 550nm / B 450nm）配合物理引导融合模型，实现发酵程度的在线评估。
 
-## 项目结构
 ├── tea_camera.py              # 入口 (运行: DISPLAY=:0 python3 tea_camera.py)
 ├── tea_camera/                # 板端主程序模块
-│   ├── config.py              # 配置文件
-│   ├── hardware.py            # 摄像头 + 光源控制
-│   ├── errors.py              # 错误处理
-│   ├── roi_widget.py          # 可复用ROI框选组件
-│   ├── main_menu.py           # 主菜单
-│   ├── calibration_app.py     # 白平衡校准
-│   └── sampling_app.py        # 数据采集工具
+│   ├── config.py
+│   ├── hardware.py
+│   ├── errors.py
+│   ├── roi_widget.py
+│   ├── main_menu.py
+│   ├── calibration_app.py
+│   └── sampling_app.py
 │
 ├── v1_2/                      # ★ 当前主线：结构化空间注意力CNN
-│   ├── train_v1_2.py          # 训练脚本（含完整模型定义）
-│   ├── export_onnx.py         # PyTorch → ONNX 导出
-│   ├── demonstrate_onnx.py    # 演示脚本（VM/板端通用）
-│   ├── tea_model_v1_2_best.pt # 训练权重 (~125KB)
-│   ├── tea_model_v1_2.onnx    # ONNX 模型 (~151KB)
-│   ├── README.md              # V1.2 详细文档
+│   ├── train_v1_2.py          # 训练脚本（含模型定义）
+│   ├── demonstrate_onnx.py    # 演示脚本
+│   ├── tea_model_v1_2.onnx    # ONNX 模型
+│   ├── README.md              # 详细文档
 │   └── CODE_STRUCTURE.md      # 代码结构说明
 │
 ├── physics/                   # 物理模型
-│   ├── train_physics.py       # 训练 + 留一交叉验证
-│   ├── predict_physics.py     # 板端推理
-│   └── tea_model_physics.json # 模型参数 (MAE=7.1%)
-│
 ├── cnn_standard/              # 多光谱合成CNN
-│   ├── train.py
-│   └── predict.py
-│
 ├── cnn_physics_guided/        # 物理引导神经网络
-│   ├── train_nn.py
-│   ├── predict.py
-│   ├── predict_rknn.py
-│   └── convert_to_rknn.py
-│
-├── cnn_incremental/           # 增量留一法神经网络
-│   ├── train_nn_incremental.py
-│   └── predict.py / predict_rknn.py
-│
-├── siamese/                   # Siamese三分支CNN
-│   └── train_siamese.py
-│
-├── dataset/sampling_pictures/ # 训练数据集
-│   └── batch_labels.csv
-│
-├── install.sh                 # 板端部署脚本
-└── tea-camera.desktop         # 桌面快捷方式
+├── cnn_incremental/           # 增量留一法NN
+├── siamese/                   # Siamese三分支
+├── dataset/                   # 训练数据集
+├── install.sh
+└── tea-camera.desktop
 
 ## 硬件要求
 
