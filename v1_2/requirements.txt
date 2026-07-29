@@ -1,0 +1,7 @@
+# Tea Fermentation Detection — V1.2
+# Dependencies
+torch>=2.0
+onnx>=1.14
+onnxruntime>=1.15
+opencv-python>=4.8
+numpy>=1.24

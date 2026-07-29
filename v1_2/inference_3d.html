@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PhysicsGuidedNN V1.2 — 3D 神经网络架构可视化</title>
+<style>
+:root { color-scheme: light; }
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: 'Segoe UI', system-ui, sans-serif; background: #1a1a2e; overflow: hidden; }
+#container { width: 100vw; height: 100vh; }
+#info { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); color: #c9a96e; font-size: 16px; font-weight: 600; pointer-events: none; text-shadow: 0 0 12px rgba(0,0,0,0.6); }
+#legend { position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); display: flex; gap: 20px; flex-wrap: wrap; justify-content: center; }
+.leg { display: flex; align-items: center; gap: 6px; font-size: 11px; color: #ccc; }
+.leg-dot { width: 12px; height: 12px; border-radius: 3px; }
+#tooltip { position: absolute; background: rgba(20,20,40,0.92); color: #e0d5c0; padding: 10px 14px; border-radius: 8px; font-size: 12px; pointer-events: none; display: none; max-width: 280px; border: 1px solid #c9a96e; }
+.t-name { font-weight: 700; font-size: 13px; color: #f0c060; margin-bottom: 4px; }
+.t-shape { font-family: 'Consolas', monospace; color: #a0c0e0; }
+.t-desc { color: #b0b0b0; margin-top: 4px; line-height: 1.5; }
+</style>
+</head>
+<body>
+
+<div id="container"></div>
+<div id="info">PhysicsGuidedNN V1.2 · 3D 架构可视化 · 拖拽旋转 · 滚轮缩放</div>
+<div id="tooltip"><div class="t-name"></div><div class="t-shape"></div><div class="t-desc"></div></div>
+<div id="legend">
+  <div class="leg"><div class="leg-dot" style="background:#4488ff"></div> 输入/预处理</div>
+  <div class="leg"><div class="leg-dot" style="background:#44bb55"></div> 特征提取</div>
+  <div class="leg"><div class="leg-dot" style="background:#ff6644"></div> 空间注意力</div>
+  <div class="leg"><div class="leg-dot" style="background:#ffaa22"></div> 通道注意力</div>
+  <div class="leg"><div class="leg-dot" style="background:#aa44dd"></div> 1D 压缩 + 输出</div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// ── Setup ──
+const W = window.innerWidth, H = window.innerHeight;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x1a1a2e);
+scene.fog = new THREE.Fog(0x1a1a2e, 30, 120);
+
+const camera = new THREE.PerspectiveCamera(50, W/H, 1, 300);
+camera.position.set(18, 6, 22);
+camera.lookAt(0, -1, 0);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(W, H);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.getElementById('container').appendChild(renderer.domElement);
+
+// ── Lights ──
+const amb = new THREE.AmbientLight(0x334455, 0.7); scene.add(amb);
+const key = new THREE.DirectionalLight(0xffeedd, 1.2); key.position.set(15, 20, 10); key.castShadow = true; scene.add(key);
+const fill = new THREE.DirectionalLight(0x8899cc, 0.5); fill.position.set(-10, 5, -5); scene.add(fill);
+const rim = new THREE.DirectionalLight(0xffaa66, 0.4); rim.position.set(0, 2, -15); scene.add(rim);
+
+// ── Grid ──
+const grid = new THREE.GridHelper(40, 40, 0x334455, 0x1a2a3a); grid.position.y = -8; scene.add(grid);
+
+// ── Layer definitions: { name, shape, color, desc, pos } ──
+// shape: [C, H, W] or [dim] for vectors
+const layers = [
+  { name: "多光谱合成\n(R/G/B)", shape: [3, 224, 224], color: 0x4488ff, pos: -16, desc: "三张单通道灰度图合成为\n3通道伪彩色图 /255归一化" },
+  { name: "Conv 3→16\nstride=2", shape: [16, 112, 112], color: 0x44bb55, pos: -13, desc: "标准卷积 + BN + ReLU6\n432 参数 · 224→112" },
+  { name: "DSConv 16→32\nstride=2", shape: [32, 56, 56], color: 0x44bb55, pos: -10, desc: "Depthwise Separable Conv\nDW(g=16) + PW · 656 参数" },
+  { name: "DSConv 32→64\nstride=2", shape: [64, 28, 28], color: 0x44bb55, pos: -7, desc: "Depthwise Separable Conv\nDW(g=32) + PW · 2336 参数" },
+  { name: "三尺度小块分类\n5×5/7×7/9×9", shape: [49, 3, 1], color: 0xff6644, pos: -4, desc: "28×28 → 7×7块 每块128维\nMLP→softmax [托盘/茎/叶]\n连续性: 3×3 Conv扫描" },
+  { name: "加权GAP\n茎/叶编码", shape: [82, 1, 1], color: 0xff6644, pos: -1, desc: "托盘块权重=0 自动排除\n茎编码(8)+叶编码(8)+占比(2)\n主特征(64) → 合并(82,)" },
+  { name: "SE 通道注意力\n+ Dropout", shape: [82, 1, 1], color: 0xffaa22, pos: 2, desc: "FC(82→20)→ReLU→Drop(0.2)\n→FC(20→82)→Sigmoid\n调制 stage1 特征图" },
+  { name: "Pool H + Conv1d\n+ Pool W", shape: [32, 1, 1], color: 0xaa44dd, pos: 5, desc: "Pool H: (64,28,28)→(64,1,28)\nConv1d: (64→32, k=3)\nPool W: (32,1,28)→(32,)" },
+  { name: "三路头 + 融合\n→ 发酵度%", shape: [1, 1, 1], color: 0xaa44dd, pos: 8, desc: "head_rg/g/bg: Linear(32→1)\nrelu(wr)*rg + relu(wg)*g\n+ relu(wb)*bg + fbias\n输出 0-100%" },
+];
+
+// ── Create 3D blocks ──
+const blocks = [];
+layers.forEach((l, i) => {
+  const [C, H, W] = l.shape;
+  // Scale: max channel = 64, max spatial = 224
+  const sc = 0.06;  // channel axis scale
+  const ss = 0.04;  // spatial axis scale
+  const bh = C * sc;        // height: channel count
+  const bw = Math.sqrt(W/H) * 3;  // width: spatial dim
+  const bd = Math.sqrt(H/W) * 3;  // depth: spatial dim
+
+  // Adjust for vectors (special shapes)
+  let h, w_, d, mat;
+  if (l.shape.length === 1 || (C > 1 && H === 1 && W === 1)) {
+    // 1D vector: thin tall rod
+    h = C * sc; w_ = 0.6; d = 0.6;
+    mat = new THREE.MeshStandardMaterial({ color: l.color, roughness: 0.3, metalness: 0.2 });
+  } else if (C === 49) {
+    // patch grid: flat plate
+    h = 1.5; w_ = 3.5; d = 3.5;
+    mat = new THREE.MeshStandardMaterial({ color: l.color, roughness: 0.3, metalness: 0.2 });
+  } else if (C === 82) {
+    h = 3.5; w_ = 0.8; d = 0.8;
+    mat = new THREE.MeshStandardMaterial({ color: l.color, roughness: 0.3, metalness: 0.2 });
+  } else {
+    h = C * sc * 1.5; w_ = bw; d = bd;
+    mat = new THREE.MeshStandardMaterial({ color: l.color, roughness: 0.3, metalness: 0.2 });
+  }
+
+  const geo = new THREE.BoxGeometry(w_, h, d);
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  mesh.position.set(l.pos, h/2 - 5, 0);
+  mesh.userData = { name: l.name, shape: l.shape, desc: l.desc, color: l.color };
+  scene.add(mesh);
+  blocks.push(mesh);
+
+  // Label
+  const canvas = document.createElement('canvas');
+  canvas.width = 256; canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 16px Segoe UI, sans-serif';
+  ctx.textAlign = 'center';
+  const lines = l.name.split('\n');
+  lines.forEach((line, j) => ctx.fillText(line, 128, 20 + j * 18));
+  const tex = new THREE.CanvasTexture(canvas);
+  const spriteMat = new THREE.SpriteMaterial({ map: tex, transparent: true });
+  const sprite = new THREE.Sprite(spriteMat);
+  sprite.scale.set(6, 1.5, 1);
+  sprite.position.set(l.pos, h + 1.5 - 5, 0);
+  scene.add(sprite);
+
+  // Shape label
+  const sCanvas = document.createElement('canvas');
+  sCanvas.width = 256; sCanvas.height = 36;
+  const sCtx = sCanvas.getContext('2d');
+  sCtx.fillStyle = '#aaccff';
+  sCtx.font = '12px Consolas, monospace';
+  sCtx.textAlign = 'center';
+  const shapeStr = l.shape.length === 1 ? `(${l.shape[0]})` :
+    l.shape[1] === 1 ? `(${l.shape[0]})` :
+    `(${l.shape[0]}, ${l.shape[1]}, ${l.shape[2]})`;
+  sCtx.fillText(shapeStr, 128, 22);
+  const sTex = new THREE.CanvasTexture(sCanvas);
+  const sSpriteMat = new THREE.SpriteMaterial({ map: sTex, transparent: true });
+  const sSprite = new THREE.Sprite(sSpriteMat);
+  sSprite.scale.set(6, 0.8, 1);
+  sSprite.position.set(l.pos, h + 0.2 - 5, 0);
+  scene.add(sSprite);
+});
+
+// ── Connecting lines ──
+for (let i = 0; i < blocks.length - 1; i++) {
+  const a = blocks[i].position;
+  const b = blocks[i + 1].position;
+  const mid = new THREE.Vector3((a.x + b.x) / 2, (a.y + b.y) / 2 + 1.5, 0);
+
+  const curve = new THREE.QuadraticBezierCurve3(a, mid, b);
+  const points = curve.getPoints(30);
+  const lineGeo = new THREE.BufferGeometry().setFromPoints(points);
+  const lineMat = new THREE.LineBasicMaterial({ color: 0x667799, transparent: true, opacity: 0.5 });
+  const line = new THREE.Line(lineGeo, lineMat);
+  scene.add(line);
+
+  // Arrowhead
+  const last = points[points.length - 1];
+  const prev = points[points.length - 2];
+  const dir = new THREE.Vector3().subVectors(last, prev).normalize();
+  const arrowGeo = new THREE.ConeGeometry(0.2, 0.5, 6);
+  const arrow = new THREE.Mesh(arrowGeo, new THREE.MeshStandardMaterial({ color: 0x8899bb, emissive: 0x334466 }));
+  arrow.position.copy(last);
+  arrow.rotation.z = Math.PI / 2;
+  arrow.lookAt(last.clone().add(dir));
+  scene.add(arrow);
+}
+
+// ── Orbit controls ──
+let isDragging = false, prevMouse = { x: 0, y: 0 };
+let theta = 0, phi = 0.6;
+
+document.addEventListener('mousedown', e => { isDragging = true; prevMouse = { x: e.clientX, y: e.clientY }; });
+document.addEventListener('mouseup', () => { isDragging = false; });
+document.addEventListener('mousemove', e => {
+  if (!isDragging) return;
+  const dx = e.clientX - prevMouse.x;
+  const dy = e.clientY - prevMouse.y;
+  theta -= dx * 0.005;
+  phi -= dy * 0.005;
+  phi = Math.max(-1.4, Math.min(1.4, phi));
+  prevMouse = { x: e.clientX, y: e.clientY };
+});
+document.addEventListener('wheel', e => {
+  const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+  camera.position.addScaledVector(fwd, e.deltaY * 0.02);
+});
+
+// ── Raycaster for tooltip ──
+const raycaster = new THREE.Raycaster();
+const mouse = new THREE.Vector2();
+const tooltip = document.getElementById('tooltip');
+
+document.addEventListener('mousemove', e => {
+  mouse.x = (e.clientX / W) * 2 - 1;
+  mouse.y = -(e.clientY / H) * 2 + 1;
+  raycaster.setFromCamera(mouse, camera);
+  const intersects = raycaster.intersectObjects(blocks);
+  if (intersects.length > 0) {
+    const obj = intersects[0].object.userData;
+    document.querySelector('.t-name').textContent = obj.name.replace(/\n/g, ' · ');
+    document.querySelector('.t-shape').textContent = 'shape: ' + (obj.shape.length === 1 ? `(${obj.shape[0]})` : `(${obj.shape.join(', ')})`);
+    document.querySelector('.t-desc').textContent = obj.desc;
+    tooltip.style.display = 'block';
+    tooltip.style.left = (e.clientX + 15) + 'px';
+    tooltip.style.top = (e.clientY - 15) + 'px';
+  } else {
+    tooltip.style.display = 'none';
+  }
+});
+
+// ── Render ──
+function animate() {
+  requestAnimationFrame(animate);
+
+  const r = 24;
+  const cx = -1;
+  camera.position.x = cx + r * Math.sin(theta) * Math.cos(phi);
+  camera.position.y = r * Math.sin(phi);
+  camera.position.z = r * Math.cos(theta) * Math.cos(phi);
+  camera.lookAt(cx, -1, 0);
+
+  renderer.render(scene, camera);
+}
+animate();
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+</script>
+</body>
+</html>
