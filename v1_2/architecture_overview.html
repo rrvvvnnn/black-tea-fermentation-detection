@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PhysicsGuidedNN V1.2 · 架构图</title>
+<style>
+:root { color-scheme: light; }
+* { margin:0; padding:0; box-sizing:border-box; }
+body { background:#fff; font-family:'Georgia','Times New Roman',serif; padding:20px 0; }
+.paper { max-width:1400px; margin:0 auto; }
+h1 { text-align:center; font-size:18px; font-weight:700; color:#111; margin-bottom:2px; }
+.sub { text-align:center; font-size:11px; color:#666; margin-bottom:16px; }
+svg { width:100%; height:auto; display:block; }
+.caption { text-align:center; font-size:10px; color:#555; margin-top:4px; font-style:italic; line-height:1.5; }
+.caption b { font-style:normal; }
+</style></head>
+<body>
+<div class="paper">
+
+<h1>PhysicsGuidedNN V1.2 · 模型架构</h1>
+
+<!-- ═══════════════════ FIGURE 1: OVERALL NETWORK STRUCTURE ═══════════════════ -->
+<svg viewBox="0 0 1400 680" xmlns="http://www.w3.org/2000/svg">
+
+<defs>
+  <linearGradient id="gIn" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#e3f2fd"/><stop offset="100%" stop-color="#bbdefb"/></linearGradient>
+  <linearGradient id="gC1" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#e8f5e9"/><stop offset="100%" stop-color="#c8e6c9"/></linearGradient>
+  <linearGradient id="gC2" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#c8e6c9"/><stop offset="100%" stop-color="#a5d6a7"/></linearGradient>
+  <linearGradient id="gC3" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#a5d6a7"/><stop offset="100%" stop-color="#81c784"/></linearGradient>
+  <linearGradient id="gSA" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#fce4ec"/><stop offset="100%" stop-color="#f8bbd0"/></linearGradient>
+  <linearGradient id="gGAP" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#f8bbd0"/><stop offset="100%" stop-color="#f48fb1"/></linearGradient>
+  <linearGradient id="gSE" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#fff8e1"/><stop offset="100%" stop-color="#ffecb3"/></linearGradient>
+  <linearGradient id="g1D" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#ede7f6"/><stop offset="100%" stop-color="#d1c4e9"/></linearGradient>
+  <linearGradient id="gHD" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#d1c4e9"/><stop offset="100%" stop-color="#b39ddb"/></linearGradient>
+  <linearGradient id="gOut" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#b39ddb"/><stop offset="100%" stop-color="#9575cd"/></linearGradient>
+
+  <filter id="sh"><feDropShadow dx="0" dy="1" stdDeviation="1.5" flood-opacity="0.12"/></filter>
+  <filter id="shS"><feDropShadow dx="0" dy="0.5" stdDeviation="1" flood-opacity="0.08"/></filter>
+
+  <marker id="aB" markerWidth="6" markerHeight="5" refX="5" refY="2.5" orient="auto"><polygon points="0,0 6,2.5 0,5" fill="#1976d2"/></marker>
+  <marker id="aG" markerWidth="6" markerHeight="5" refX="5" refY="2.5" orient="auto"><polygon points="0,0 6,2.5 0,5" fill="#388e3c"/></marker>
+  <marker id="aR" markerWidth="6" markerHeight="5" refX="5" refY="2.5" orient="auto"><polygon points="0,0 6,2.5 0,5" fill="#d32f2f"/></marker>
+  <marker id="aO" markerWidth="6" markerHeight="5" refX="5" refY="2.5" orient="auto"><polygon points="0,0 6,2.5 0,5" fill="#f57c00"/></marker>
+  <marker id="aP" markerWidth="6" markerHeight="5" refX="5" refY="2.5" orient="auto"><polygon points="0,0 6,2.5 0,5" fill="#7b1fa2"/></marker>
+</defs>
+
+<!-- ── TITLE ── -->
+<text x="700" y="26" text-anchor="middle" font-family="Georgia,serif" font-size="13" font-weight="700" fill="#111">图1. 整体网络结构</text>
+
+<!-- ═══ ROW: INPUT ═══ -->
+<rect x="60" y="44" width="1280" height="20" rx="3" fill="url(#gIn)" stroke="#42a5f5" stroke-width="1" filter="url(#shS)"/>
+<text x="700" y="58" text-anchor="middle" font-family="Consolas,monospace" font-size="9" fill="#1565c0">Input: R/G/B 灰度图合成为 (3, 224, 224) · /255.0 归一化</text>
+
+<line x1="700" y1="64" x2="700" y2="82" stroke="#42a5f5" stroke-width="1.5" marker-end="url(#aB)"/>
+
+<!-- ═══ STAGE1 ═══ -->
+<rect x="160" y="84" width="1080" height="28" rx="2" fill="#f5faf5" stroke="#a5d6a7" stroke-width="0.8"/>
+<text x="200" y="102" font-family="Georgia,serif" font-size="10" font-weight="600" fill="#2e7d32">Stage1 · 轻量特征提取</text>
+<text x="1240" y="102" text-anchor="end" font-family="Consolas,monospace" font-size="8" fill="#81c784">64 × 28 × 28</text>
+
+<rect x="180" y="120" width="210" height="42" rx="4" fill="url(#gC1)" stroke="#66bb6a" stroke-width="1.2" filter="url(#sh)"/>
+<text x="285" y="138" text-anchor="middle" font-family="Consolas,monospace" font-size="9" fill="#1b5e20">Conv2d 3→16, k=3, s=2</text>
+<text x="285" y="154" text-anchor="middle" font-family="Consolas,monospace" font-size="8" fill="#4caf50">+ BN + ReLU6 · 432p</text>
+
+<rect x="420" y="120" width="240" height="42" rx="4" fill="url(#gC2)" stroke="#66bb6a" stroke-width="1.2" filter="url(#sh)"/>
+<text x="540" y="138" text-anchor="middle" font-family="Consolas,monospace" font-size="9" fill="#1b5e20">DSConv 16→32, k=3, s=2</text>
+<text x="540" y="154" text-anchor="middle" font-family="Consolas,monospace" font-size="8" fill="#4caf50">DW(g=16)+PW+BN+ReLU6 · 656p</text>
+
+<rect x="690" y="120" width="240" height="42" rx="4" fill="url(#gC3)" stroke="#66bb6a" stroke-width="1.2" filter="url(#sh)"/>
+<text x="810" y="138" text-anchor="middle" font-family="Consolas,monospace" font-size="9" fill="#1b5e20">DSConv 32→64, k=3, s=2</text>
+<text x="810" y="154" text-anchor="middle" font-family="Consolas,monospace" font-size="8" fill="#4caf50">DW(g=32)+PW+BN+ReLU6 · 2336p</text>
+
+<line x1="390" y1="141" x2="420" y2="141" stroke="#66bb6a" stroke-width="1.2" marker-end="url(#aG)"/>
+<line x1="660" y1="141" x2="690" y2="141" stroke="#66bb6a" stroke-width="1.2" marker-end="url(#aG)"/>
+
+<!-- Stage1 outputs -->
+<text x="285" y="172" text-anchor="middle" font-family="Consolas,monospace" font-size="7" fill="#999">(16,112,112)</text>
+<text x="540" y="172" text-anchor="middle" font-family="Consolas,monospace" font-size="7" fill="#999">(32,56,56)</text>
+<text x="810" y="172" text-anchor="middle" font-family="Consolas,monospace" font-size="7" fill="#999">(64,28,28)</text>
+
+<!-- ═══ STRUCTURED SPATIAL ATTENTION ═══ -->
+<line x1="810" y1="174" x2="810" y2="196" stroke="#66bb6a" stroke-width="2" marker-end="url(#aG)"/>
+
+<rect x="180" y="198" width="1020" height="28" rx="2" fill="#fff5f5" stroke="#ef9a9a" stroke-width="0.8"/>
+<text x="220" y="216" font-family="Georgia,serif" font-size="10" font-weight="600" fill="#c62828">结构化空间注意力 (Structured Spatial Attention)</text>
+
+<rect x="200" y="234" width="180" height="36" rx="4" fill="url(#gSA)" stroke="#e57373" stroke-width="1.2" filter="url(#sh)"/>
+<text x="290" y="250" text-anchor="middle" font-family="Consolas,monospace" font-size="8" fill="#b71c1c">5×5 块 · 粗尺度</text>
+<text x="290" y="264" text-anchor="middle" font-family="Consolas,monospace" font-size="7" fill="#d32f2f">MLP(128→32→3)</text>
+
+<rect x="410" y="234" width="220" height="36" rx="4" fill="url(#gSA)" stroke="#e53935" stroke-width="1.5" filter="url(#sh)"/>
+<text x="520" y="250" text-anchor="middle" font-family="Consolas,monospace" font-size="8" fill="#b71c1c">7×7 块 · 主分类器 ★</text>
+<text x="520" y="264" text-anchor="middle" font-family="Consolas,monospace" font-size="7" fill="#d32f2f">MLP(128→32→3)</text>
+
+<rect x="660" y="234" width="180" height="36" rx="4" fill="url(#gSA)" stroke="#e57373" stroke-width="1.2" filter="url(#sh)"/>
+<text x="750" y="250" text-anchor="middle" font-family="Consolas,monospace" font-size="8" fill="#b71c1c">9×9 块 · 细尺度</text>
+<text x="750" y="264" text-anchor="middle" font-family="Consolas,monospace" font-size="7" fill="#d32f2f">MLP(128→32→3)</text>
+
+<!-- Continuity -->
+<rect x="880" y="234" width="280" height="36" rx="4" fill="url(#gSA)" stroke="#e57373" stroke-width="1.2" filter="url(#sh)"/>
+<text x="1020" y="250" text-anchor="middle" font-family="Consolas,monospace" font-size="8" fill="#b71c1c">可学习连续性 Conv</text>
+<text x="1020" y="264" text-anchor="middle" font-family="Consolas,monospace" font-size="7" fill="#d32f2f">3×3 Conv 扫描 7×7 类型概率图</text>
+
+<!-- Fusion note -->
+<line x1="520" y1="270" x2="520" y2="282" stroke="#d32f2f" stroke-width="1" marker-end="url(#aR)"/>
+<text x="520" y="294" text-anchor="middle" font-family="Consolas,monospace" font-size="8" fill="#c62828">融合: 50%×7² +25%×5² +25%×9² → 加权 GAP (托盘=0, 茎=0.7, 叶=1.0) → (64,)</text>
+
+<line x1="520" y1="302" x2="520" y2="322" stroke="#d32f2f" stroke-width="1.5" marker-end="url(#aR)"/>
+
+<!-- ═══ FEATURE MERGE + SE ═══ -->
+<rect x="220" y="324" width="600" height="22" rx="3" fill="url(#gGAP)" stroke="#e57373" stroke-width="1" filter="url(#shS)"/>
+<text x="520" y="339" text-anchor="middle" font-family="Consolas,monospace" font-size="8" fill="#fff">Concat: 主特征(64) + 茎编码(8) + 叶编码(8) + 占比(2) = (82,)</text>
+
+<line x1="520" y1="346" x2="520" y2="366" stroke="#ef5350" stroke-width="1.5" marker-end="url(#aO)"/>
+
+<!-- ═══ SE ATTENTION ═══ -->
+<rect x="220" y="368" width="600" height="22" rx="3" fill="url(#gSE)" stroke="#ffa726" stroke-width="1" filter="url(#shS)"/>
+<text x="520" y="383" text-anchor="middle" font-family="Consolas,monospace" font-size="8" fill="#e65100">SE 通道注意力: FC(82→20)→ReLU→Drop(0.2)→FC(20→82)→Sigmoid · 前64维调制 stage1</text>
+
+<line x1="520" y1="390" x2="520" y2="410" stroke="#ffa726" stroke-width="1.5" marker-end="url(#aP)"/>
+
+<!-- ═══ 1D COMPRESSION ═══ -->
+<rect x="220" y="412" width="600" height="22" rx="3" fill="url(#g1D)" stroke="#b39ddb" stroke-width="1" filter="url(#shS)"/>
+<text x="520" y="427" text-anchor="middle" font-family="Consolas,monospace" font-size="8" fill="#5e35b1">1D光谱压缩: Pool H (28→1) → Conv1d (64→32,k=3)+ReLU → Pool W (28→1) → (32,)</text>
+
+<line x1="520" y1="434" x2="520" y2="454" stroke="#9575cd" stroke-width="1.5" marker-end="url(#aP)"/>
+
+<!-- ═══ THREE HEADS + OUTPUT ═══ -->
+<rect x="220" y="456" width="150" height="22" rx="3" fill="url(#gHD)" stroke="#7e57c2" stroke-width="1" filter="url(#shS)"/>
+<text x="295" y="471" text-anchor="middle" font-family="Consolas,monospace" font-size="8" fill="#311b92">head_rg: L(32→1)</text>
+
+<rect x="390" y="456" width="150" height="22" rx="3" fill="url(#gHD)" stroke="#7e57c2" stroke-width="1" filter="url(#shS)"/>
+<text x="465" y="471" text-anchor="middle" font-family="Consolas,monospace" font-size="8" fill="#311b92">head_g: L(32→1)</text>
+
+<rect x="560" y="456" width="150" height="22" rx="3" fill="url(#gHD)" stroke="#7e57c2" stroke-width="1" filter="url(#shS)"/>
+<text x="635" y="471" text-anchor="middle" font-family="Consolas,monospace" font-size="8" fill="#311b92">head_bg: L(32→1)</text>
+
+<!-- Merge -->
+<line x1="295" y1="478" x2="295" y2="494" stroke="#7e57c2" stroke-width="1"/>
+<line x1="465" y1="478" x2="465" y2="494" stroke="#7e57c2" stroke-width="1"/>
+<line x1="635" y1="478" x2="635" y2="494" stroke="#7e57c2" stroke-width="1"/>
+<line x1="295" y1="494" x2="635" y2="494" stroke="#7e57c2" stroke-width="1"/>
+<line x1="465" y1="494" x2="465" y2="510" stroke="#7e57c2" stroke-width="1.5" marker-end="url(#aP)"/>
+
+<rect x="350" y="512" width="230" height="26" rx="6" fill="url(#gOut)" stroke="#5e35b1" stroke-width="1.5" filter="url(#sh)"/>
+<text x="465" y="522" text-anchor="middle" font-family="Consolas,monospace" font-size="9" fill="#fff">relu(wr)×rg + relu(wg)×g + relu(wb)×bg + fbias</text>
+<text x="465" y="534" text-anchor="middle" font-family="Consolas,monospace" font-size="8" fill="#e1bee7">wr≈0.79 wg≈0.12 wb≈0.16 fb≈-0.02 (物理引导)</text>
+
+<line x1="465" y1="538" x2="465" y2="556" stroke="#5e35b1" stroke-width="2" marker-end="url(#aP)"/>
+
+<rect x="380" y="558" width="170" height="28" rx="14" fill="#5e35b1" stroke="#311b92" stroke-width="2" filter="url(#sh)"/>
+<text x="465" y="576" text-anchor="middle" font-family="Georgia,serif" font-size="12" font-weight="700" fill="#fff">发酵度 0–100%</text>
+
+<!-- ═══ SIDEBAR: KEY METRICS ═══ -->
+<rect x="910" y="324" width="330" height="250" rx="6" fill="#fafafa" stroke="#e0e0e0" stroke-width="1"/>
+<text x="1075" y="346" text-anchor="middle" font-family="Georgia,serif" font-size="10" font-weight="700" fill="#333">核心指标</text>
+
+<g transform="translate(930,358)"><rect x="0" y="0" width="290" height="40" rx="4" fill="#e8f5e9" stroke="#c8e6c9" stroke-width="0.8"/>
+  <text x="20" y="16" font-family="Consolas,monospace" font-size="9" fill="#2e7d32">参数量</text><text x="270" y="16" text-anchor="end" font-family="Consolas,monospace" font-size="10" font-weight="700" fill="#1b5e20">~27K</text>
+  <text x="20" y="32" font-family="Consolas,monospace" font-size="8" fill="#81c784">FP32 占用: ~106 KB · 远低于 8.2MB 上限</text>
+</g>
+<g transform="translate(930,406)"><rect x="0" y="0" width="290" height="40" rx="4" fill="#fff3e0" stroke="#ffcc80" stroke-width="0.8"/>
+  <text x="20" y="16" font-family="Consolas,monospace" font-size="9" fill="#e65100">推理延迟</text><text x="270" y="16" text-anchor="end" font-family="Consolas,monospace" font-size="10" font-weight="700" fill="#bf360c">< 8ms</text>
+  <text x="20" y="32" font-family="Consolas,monospace" font-size="8" fill="#ffa726">ARM Cortex-A76 · 单核 · ONNX Runtime</text>
+</g>
+<g transform="translate(930,454)"><rect x="0" y="0" width="290" height="40" rx="4" fill="#fce4ec" stroke="#f8bbd0" stroke-width="0.8"/>
+  <text x="20" y="16" font-family="Consolas,monospace" font-size="9" fill="#c62828">测试 MAE</text><text x="270" y="16" text-anchor="end" font-family="Consolas,monospace" font-size="10" font-weight="700" fill="#b71c1c">6.0%</text>
+  <text x="20" y="32" font-family="Consolas,monospace" font-size="8" fill="#e57373">Pearson R = 0.96 · batch_01+17-34训练</text>
+</g>
+<g transform="translate(930,502)"><rect x="0" y="0" width="290" height="40" rx="4" fill="#ede7f6" stroke="#d1c4e9" stroke-width="0.8"/>
+  <text x="20" y="16" font-family="Consolas,monospace" font-size="9" fill="#5e35b1">空间注意力</text><text x="270" y="16" text-anchor="end" font-family="Consolas,monospace" font-size="10" font-weight="700" fill="#311b92">3 尺度</text>
+  <text x="20" y="32" font-family="Consolas,monospace" font-size="8" fill="#9575cd">5×5(粗) + 7×7(主) + 9×9(细)</text>
+</g>
+
+<!-- Module callouts -->
+<line x1="400" y1="246" x2="400" y2="590" stroke="#aaa" stroke-width="0.5" stroke-dasharray="3,4"/>
+<text x="400" y="605" text-anchor="middle" font-family="Consolas,monospace" font-size="7" fill="#999">见图2</text>
+
+</svg>
+
+<p class="caption"><b>图1. 整体网络结构。</b> R/G/B三张灰度图 → Stage1(三层轻量Conv) → 三尺度结构化空间注意力(5×5/7×7/9×9块分类+连续性Conv) → 加权GAP剔除托盘 → 茎叶双编码→特征汇聚(82维) → SE通道注意力调制 → 1D光谱压缩(64,28,28)→(32,) → 三路物理头 → 加权融合输出。右侧面板展示核心性能指标。</p>
+</div>
+
+</body></html>

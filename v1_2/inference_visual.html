@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PhysicsGuidedNN V1.2 — 推理架构可视化</title>
+<style>
+:root { color-scheme: light; }
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: 'Segoe UI', system-ui, sans-serif; background: #f5f0eb; color: #3a2a1a; padding: 20px; }
+.container { max-width: 1200px; margin: 0 auto; }
+h1 { text-align: center; font-size: 24px; color: #5c3a1e; margin-bottom: 8px; }
+.subtitle { text-align: center; font-size: 13px; color: #8b6b4a; margin-bottom: 30px; }
+
+.pipeline { display: flex; flex-direction: column; gap: 12px; }
+.stage { background: #fff; border-radius: 12px; padding: 18px 22px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); border-left: 4px solid #5c3a1e; transition: transform 0.15s; }
+.stage:hover { transform: translateX(3px); }
+.stage-header { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.stage-num { background: #5c3a1e; color: #fff; border-radius: 50%; width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 14px; flex-shrink: 0; }
+.stage-title { font-weight: 700; font-size: 15px; color: #5c3a1e; }
+.stage-shape { font-size: 12px; color: #8b6b4a; font-family: 'Consolas', monospace; margin-left: auto; background: #f5f0eb; padding: 3px 8px; border-radius: 6px; }
+.stage-desc { font-size: 13px; color: #5c3a1e; line-height: 1.7; padding-left: 40px; }
+
+/* Special styles */
+.s-input { border-left-color: #2196F3; }
+.s-input .stage-num { background: #2196F3; }
+.s-conv { border-left-color: #4CAF50; }
+.s-conv .stage-num { background: #4CAF50; }
+.s-attn { border-left-color: #FF9800; }
+.s-attn .stage-num { background: #FF9800; }
+.s-patch { border-left-color: #E91E63; }
+.s-patch .stage-num { background: #E91E63; }
+.s-fusion { border-left-color: #9C27B0; }
+.s-fusion .stage-num { background: #9C27B0; }
+
+.sub-detail { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; margin-top: 8px; padding-left: 40px; }
+.sub-card { background: #faf7f2; border-radius: 8px; padding: 10px 14px; font-size: 12px; color: #5c3a1e; border: 1px solid #e8ddd0; }
+.sub-card strong { color: #8b6b4a; display: block; margin-bottom: 4px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; }
+
+/* Arrow */
+.arrow { text-align: center; font-size: 20px; color: #8b6b4a; padding: 2px 0; }
+
+/* Flow summary */
+.summary { margin-top: 30px; background: #fff; border-radius: 12px; padding: 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
+.summary h3 { font-size: 14px; color: #5c3a1e; margin-bottom: 12px; }
+.summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; }
+.summary-card { background: #faf7f2; border-radius: 8px; padding: 10px; text-align: center; border: 1px solid #e8ddd0; }
+.summary-card .val { font-size: 20px; font-weight: 700; color: #5c3a1e; }
+.summary-card .label { font-size: 11px; color: #8b6b4a; margin-top: 4px; }
+
+/* Legend */
+.legend { display: flex; gap: 16px; justify-content: center; margin-bottom: 24px; flex-wrap: wrap; }
+.legend-item { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #5c3a1e; }
+.legend-dot { width: 10px; height: 10px; border-radius: 3px; }
+
+.stage-tag { display: inline-block; font-size: 10px; padding: 2px 6px; border-radius: 4px; margin-right: 4px; font-weight: 600; }
+.tag-params { background: #e3f2fd; color: #1565C0; }
+.tag-skip { background: #fce4ec; color: #c62828; }
+.tag-attn { background: #fff3e0; color: #e65100; }
+</style>
+</head>
+<body>
+
+<div class="container">
+<h1>PhysicsGuidedNN V1.2 — 推理架构</h1>
+<p class="subtitle">结构化空间注意力 · 茎叶双编码 · 物理引导融合 · 红茶发酵度检测</p>
+
+<div class="legend">
+  <div class="legend-item"><div class="legend-dot" style="background:#2196F3"></div> 输入/预处理</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#4CAF50"></div> 特征提取</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#E91E63"></div> 空间注意力</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#FF9800"></div> 通道注意力</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#9C27B0"></div> 输出融合</div>
+</div>
+
+<div class="pipeline">
+
+<!-- Stage 1: Input -->
+<div class="stage s-input">
+  <div class="stage-header">
+    <div class="stage-num">1</div>
+    <div class="stage-title">多光谱输入合成</div>
+    <div class="stage-shape">(3, 224, 224)</div>
+  </div>
+  <div class="stage-desc">
+    三张单通道灰度图（R 660nm / G 550nm / B 450nm 分时拍摄）合成为 3 通道伪彩色图。<br>
+    <span class="stage-tag tag-skip">归一化</span> / 255.0 → [0, 1] &nbsp;（保留 R/G、B/G 比值信息，不逐通道归一化）
+  </div>
+</div>
+
+<div class="arrow">↓</div>
+
+<!-- Stage 2: Stage1 -->
+<div class="stage s-conv">
+  <div class="stage-header">
+    <div class="stage-num">2</div>
+    <div class="stage-title">Stage1 · 轻量特征提取</div>
+    <div class="stage-shape">(64, 28, 28)</div>
+  </div>
+  <div class="stage-desc">
+    三层深度可分离卷积（Depthwise Separable Conv）压缩空间、扩展通道。
+  </div>
+  <div class="sub-detail">
+    <div class="sub-card">
+      <strong>Conv(3→16)</strong>
+      k=3, stride=2, BN, ReLU6<br>
+      224×224 → 112×112<br>
+      <span class="stage-tag tag-params">432 参数</span>
+    </div>
+    <div class="sub-card">
+      <strong>DSConv(16→32)</strong>
+      DW(3×3,groups=16) + PW(1×1)<br>
+      112×112 → 56×56<br>
+      <span class="stage-tag tag-params">656 参数</span>
+    </div>
+    <div class="sub-card">
+      <strong>DSConv(32→64)</strong>
+      DW(3×3,groups=32) + PW(1×1)<br>
+      56×56 → 28×28<br>
+      <span class="stage-tag tag-params">2336 参数</span>
+    </div>
+  </div>
+</div>
+
+<div class="arrow">↓</div>
+
+<!-- Stage 3: Structured Spatial Attention -->
+<div class="stage s-patch">
+  <div class="stage-header">
+    <div class="stage-num">3</div>
+    <div class="stage-title">结构化空间注意力 · 三尺度小块分类</div>
+    <div class="stage-shape">→ 加权 GAP → (64,)</div>
+  </div>
+  <div class="stage-desc">
+    把 28×28 特征图在三尺度下切成小块，逐块分类为<strong>托盘 / 茎 / 叶</strong>。
+    可学习连续性 Conv 识别空间模式（茎=长条, 叶=大面积, 托盘=均匀暗）。
+    加权 GAP 自动排除托盘区域。
+  </div>
+  <div class="sub-detail">
+    <div class="sub-card">
+      <strong>5×5 粗尺度</strong>
+      块大小 5.6×5.6 像素<br>
+      MLP(128→32→3)<br>
+      <span class="stage-tag tag-attn">区分叶 vs 托盘</span>
+    </div>
+    <div class="sub-card">
+      <strong>7×7 主分类器</strong>
+      块大小 4×4 像素<br>
+      MLP(128→32→3)<br>
+      <span class="stage-tag tag-attn">三分类主网格</span>
+    </div>
+    <div class="sub-card">
+      <strong>9×9 细尺度</strong>
+      块大小 3.1×3.1 像素<br>
+      MLP(128→32→3)<br>
+      <span class="stage-tag tag-attn">捕捉细茎</span>
+    </div>
+    <div class="sub-card">
+      <strong>连续性检查</strong>
+      3×3 Conv 扫描类型概率图<br>
+      自动学习茎/叶/托盘的空间模式<br>
+      <span class="stage-tag tag-attn">64 参数</span>
+    </div>
+  </div>
+</div>
+
+<div class="arrow">↓</div>
+
+<!-- Stage 4: Stem/Leaf Encoding -->
+<div class="stage s-attn">
+  <div class="stage-header">
+    <div class="stage-num">4</div>
+    <div class="stage-title">茎叶双编码 + 特征汇聚</div>
+    <div class="stage-shape">(82,) 合并特征</div>
+  </div>
+  <div class="stage-desc">
+    加权 GAP 主特征 (64,) + 茎编码 (8,) + 叶编码 (8,) + 茎占比 (1,) + 叶占比 (1,) → <strong>(82,)</strong>
+  </div>
+  <div class="sub-detail">
+    <div class="sub-card">
+      <strong>茎编码器</strong>
+      Linear(64→8)<br>
+      侧重 R/G 早期信号<br>
+      <span class="stage-tag tag-params">520 参数</span>
+    </div>
+    <div class="sub-card">
+      <strong>叶编码器</strong>
+      Linear(64→8)<br>
+      侧重 G 均值主体信号<br>
+      <span class="stage-tag tag-params">520 参数</span>
+    </div>
+  </div>
+</div>
+
+<div class="arrow">↓</div>
+
+<!-- Stage 5: SE -->
+<div class="stage s-attn">
+  <div class="stage-header">
+    <div class="stage-num">5</div>
+    <div class="stage-title">SE 通道注意力 + 特征调制</div>
+    <div class="stage-shape">→ 调制后的 (64, 28, 28)</div>
+  </div>
+  <div class="stage-desc">
+    FC(82→20)→ReLU→Dropout(0.2)→FC(20→82)→Sigmoid → 82 维权重。<br>
+    前 64 维 × stage1 特征图 → 调制：重要的通道放大，不重要的压小。<br>
+    Dropout 防在小数据集上过拟合。
+  </div>
+</div>
+
+<div class="arrow">↓</div>
+
+<!-- Stage 6: 1D Compression -->
+<div class="stage s-conv">
+  <div class="stage-header">
+    <div class="stage-num">6</div>
+    <div class="stage-title">1D 光谱压缩</div>
+    <div class="stage-shape">(32,) 光谱向量</div>
+  </div>
+  <div class="stage-desc">
+    调制后的 (64,28,28) → Pool H(28→1) → Conv1d(64→32, k=3) → ReLU → Pool W(28→1) → (32,)
+  </div>
+  <div class="sub-detail">
+    <div class="sub-card">
+      <strong>Pool H</strong>
+      AvgPool2d((28,1))<br>
+      高度方向全压缩<br>
+      → (64, 1, 28)
+    </div>
+    <div class="sub-card">
+      <strong>Conv1d (等价 Conv2d)</strong>
+      Conv2d(64→32, (1,3))<br>
+      宽度方向 3 列滑窗<br>
+      → (32, 1, 28)
+    </div>
+    <div class="sub-card">
+      <strong>Pool W</strong>
+      AvgPool2d((1,28))<br>
+      宽度方向全压缩<br>
+      → (32,) 紧凑光谱向量
+    </div>
+  </div>
+</div>
+
+<div class="arrow">↓</div>
+
+<!-- Stage 7: Fusion -->
+<div class="stage s-fusion">
+  <div class="stage-header">
+    <div class="stage-num">7</div>
+    <div class="stage-title">三路物理头 + 加权融合</div>
+    <div class="stage-shape">→ 发酵度 %</div>
+  </div>
+  <div class="stage-desc">
+    三个线性头各自预测一个物理量，然后用物理引导权重融合。
+  </div>
+  <div class="sub-detail">
+    <div class="sub-card">
+      <strong>head_rg</strong>
+      Linear(32→1)<br>
+      预测 R/G 比值<br>
+      <span class="stage-tag tag-params">33 参数</span>
+    </div>
+    <div class="sub-card">
+      <strong>head_g</strong>
+      Linear(32→1)<br>
+      预测 G 通道均值<br>
+      <span class="stage-tag tag-params">33 参数</span>
+    </div>
+    <div class="sub-card">
+      <strong>head_bg</strong>
+      Linear(32→1)<br>
+      预测 B/G 比值<br>
+      <span class="stage-tag tag-params">33 参数</span>
+    </div>
+    <div class="sub-card">
+      <strong>物理融合</strong>
+      <code>relu(0.79)×rg + relu(0.12)×g<br>+ relu(0.16)×bg + (-0.02)</code><br>
+      <span class="stage-tag tag-params">LOBO CV 先验</span>
+    </div>
+  </div>
+</div>
+
+</div>
+
+<!-- Summary -->
+<div class="summary">
+  <h3>核心指标</h3>
+  <div class="summary-grid">
+    <div class="summary-card">
+      <div class="val">~27K</div>
+      <div class="label">参数量 (FP32 ~106KB)</div>
+    </div>
+    <div class="summary-card">
+      <div class="val">< 8ms</div>
+      <div class="label">推理延迟 (ARM A76)</div>
+    </div>
+    <div class="summary-card">
+      <div class="val">6.0%</div>
+      <div class="label">MAE (测试集)</div>
+    </div>
+    <div class="summary-card">
+      <div class="val">0.96</div>
+      <div class="label">Pearson R (相关性)</div>
+    </div>
+    <div class="summary-card">
+      <div class="val">3</div>
+      <div class="label">空间尺度 (5×5/7×7/9×9)</div>
+    </div>
+    <div class="summary-card">
+      <div class="val">ONNX</div>
+      <div class="label">部署框架 (RK3588 CPU)</div>
+    </div>
+  </div>
+</div>
+
+</div>
+</body>
+</html>

@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PhysicsGuidedNN V1.2 · 几何可视化</title>
+<style>
+:root { color-scheme: light; }
+* { margin:0; padding:0; box-sizing:border-box; }
+body { background:#0d1117; font-family:'Georgia','Times New Roman',serif; overflow:hidden; }
+#container { width:100vw; height:100vh; }
+#info { position:absolute; top:16px; left:50%; transform:translateX(-50%); color:#c9d1d9; font-size:14px; font-weight:600; pointer-events:none; }
+#hint { position:absolute; bottom:20px; left:50%; transform:translateX(-50%); color:#8b949e; font-size:11px; pointer-events:none; }
+</style></head>
+<body>
+
+<div id="container"></div>
+<div id="info">PhysicsGuidedNN V1.2 · 几何可视化 · 每层向量空间</div>
+<div id="hint">🖱 拖拽旋转 · 滚轮缩放 · 右键平移 · 鼠标悬停查看维度</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+// ── Scene Setup ──
+const W = window.innerWidth, H = window.innerHeight;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0d1117);
+
+const camera = new THREE.PerspectiveCamera(45, W/H, 0.5, 200);
+camera.position.set(12, 4, 18);
+camera.lookAt(0, 1, 0);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(W, H);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+document.getElementById('container').appendChild(renderer.domElement);
+
+const controls = new THREE.OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.target.set(0, 1.5, 0);
+controls.update();
+
+// ── Lights ──
+scene.add(new THREE.AmbientLight(0x334466, 0.6));
+const key = new THREE.DirectionalLight(0xffffff, 0.9); key.position.set(10, 15, 10); scene.add(key);
+const fill = new THREE.DirectionalLight(0x4488cc, 0.4); fill.position.set(-5, 3, -3); scene.add(fill);
+
+// ── Ground grid ──
+const grid = new THREE.GridHelper(24, 30, 0x222233, 0x111122);
+grid.position.y = -3; scene.add(grid);
+
+// ── Axis line ──
+const axisMat = new THREE.LineBasicMaterial({ color: 0x334466 });
+const axisPts = [new THREE.Vector3(-11, -3, 0), new THREE.Vector3(11, -3, 0)];
+const axisGeo = new THREE.BufferGeometry().setFromPoints(axisPts);
+scene.add(new THREE.Line(axisGeo, axisMat));
+
+// ── Layer definitions: { name, dims, color, radius, posY, shape } ──
+const layers = [
+  { name: "x₀ · 输入", dims: [3,224,224], color: 0x4488ff, posX: -10, shape: 'box' },
+  { name: "h₁ · Stage1", dims: [16,112,112], color: 0x44cc55, posX: -7, shape: 'box' },
+  { name: "h₂ · Stage1", dims: [32,56,56], color: 0x44bb44, posX: -4, shape: 'box' },
+  { name: "h₃ · Stage1", dims: [64,28,28], color: 0x33aa33, posX: -1, shape: 'box' },
+  { name: "h₃副本·patches", dims: [49,4,4], color: 0xff6644, posX: 2, shape: 'grid' },
+  { name: "g · GAP", dims: [64], color: 0xff6644, posX: 4.5, shape: 'column' },
+  { name: "z · concat", dims: [82], color: 0xffaa22, posX: 6.5, shape: 'column' },
+  { name: "ẑ · SE调制", dims: [82], color: 0xffaa22, posX: 8, shape: 'column' },
+  { name: "p · 光谱压缩", dims: [32], color: 0xaa44dd, posX: 9.5, shape: 'column' },
+  { name: "ŷ · 发酵度", dims: [1], color: 0xdd44ff, posX: 11, shape: 'sphere' },
+];
+
+// ── Create geometry objects ──
+const objects = [];
+layers.forEach((l, i) => {
+  let mesh;
+  const mat = new THREE.MeshStandardMaterial({
+    color: l.color,
+    roughness: 0.25,
+    metalness: 0.15,
+    transparent: true,
+    opacity: 0.9,
+  });
+
+  if (l.shape === 'box') {
+    // 3D tensor: width ∝ log(spatial), height ∝ log(channels)
+    const C = l.dims[0], H = l.dims[1], W = l.dims[2];
+    const sc = 0.8;
+    const w = Math.log2(W/28+1) * sc;
+    const h = Math.log2(C+1) * sc * 1.2;
+    const d = Math.log2(H/28+1) * sc;
+    const geo = new THREE.BoxGeometry(w, h, d, 1, 1, 1);
+    mesh = new THREE.Mesh(geo, mat);
+  } else if (l.shape === 'grid') {
+    // Patch grid: flat plate with sub-grid
+    const geo = new THREE.BoxGeometry(1.8, 0.3, 1.8, 7, 1, 7);
+    mesh = new THREE.Mesh(geo, mat);
+    // Add wireframe
+    const wf = new THREE.LineSegments(
+      new THREE.EdgesGeometry(geo),
+      new THREE.LineBasicMaterial({ color: l.color, transparent: true, opacity: 0.4 })
+    );
+    mesh.add(wf);
+  } else if (l.shape === 'column') {
+    // 1D vector: tall thin column
+    const C = l.dims[0];
+    const h = Math.log2(C+1) * 0.7;
+    const geo = new THREE.CylinderGeometry(0.2, 0.2, h, 16);
+    mesh = new THREE.Mesh(geo, mat);
+  } else if (l.shape === 'sphere') {
+    const geo = new THREE.SphereGeometry(0.35, 32, 16);
+    const mat2 = new THREE.MeshStandardMaterial({
+      color: l.color, roughness: 0.2, metalness: 0.1,
+      emissive: l.color, emissiveIntensity: 0.3,
+    });
+    mesh = new THREE.Mesh(geo, mat2);
+  }
+
+  mesh.position.set(l.posX, 1.5, 0);
+  mesh.userData = { name: l.name, dims: l.dims, color: l.color };
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  scene.add(mesh);
+  objects.push(mesh);
+
+  // ── label ──
+  const canvas = document.createElement('canvas');
+  canvas.width = 512; canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 18px Georgia, serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(l.name, 256, 26);
+  // Dimension label below
+  ctx.font = '13px Consolas, monospace';
+  ctx.fillStyle = '#8b949e';
+  const dimStr = l.dims.length === 1 ? `dim = ${l.dims[0]}` : `${l.dims[0]}×${l.dims[1]}×${l.dims[2]}`;
+  ctx.fillText(dimStr, 256, 48);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.minFilter = THREE.LinearFilter;
+  const sMat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+  const sprite = new THREE.Sprite(sMat);
+  sprite.scale.set(4, 0.5, 1);
+  sprite.position.set(l.posX, 3.5, 0);
+  scene.add(sprite);
+
+  // Wireframe ring at base for visual grounding
+  const ringGeo = new THREE.TorusGeometry(0.6, 0.03, 8, 32);
+  const ringMat = new THREE.MeshBasicMaterial({ color: l.color, transparent: true, opacity: 0.3 });
+  const ring = new THREE.Mesh(ringGeo, ringMat);
+  ring.rotation.x = Math.PI / 2;
+  ring.position.set(l.posX, -2.5, 0);
+  scene.add(ring);
+});
+
+// ── Connecting curves ──
+function makeCurve(a, b, color) {
+  const start = a.clone();
+  const end = b.clone();
+  const mid = new THREE.Vector3(
+    (start.x + end.x) / 2,
+    Math.max(start.y, end.y) + 2.5,
+    0
+  );
+  const curve = new THREE.QuadraticBezierCurve3(start, end, mid);
+  const pts = curve.getPoints(40);
+  const geo = new THREE.BufferGeometry().setFromPoints(pts);
+  const mat = new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.5 });
+  const line = new THREE.Line(geo, mat);
+  scene.add(line);
+
+  // Arrowhead at end
+  const last = pts[pts.length - 1];
+  const prev = pts[pts.length - 2];
+  const dir = new THREE.Vector3().subVectors(last, prev).normalize();
+  const coneGeo = new THREE.ConeGeometry(0.12, 0.35, 8);
+  const coneMat = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.4 });
+  const cone = new THREE.Mesh(coneGeo, coneMat);
+  cone.position.copy(last);
+  cone.lookAt(last.clone().add(dir));
+  scene.add(cone);
+}
+
+// Connect sequential layers
+for (let i = 0; i < objects.length - 1; i++) {
+  const a = objects[i].position.clone();
+  const b = objects[i + 1].position.clone();
+  a.y += 0.5; b.y += 0.5;
+  const clr = objects[i + 1].userData.color;
+  makeCurve(a, b, clr);
+}
+
+// ── Dimension annotation columns ──
+function addDimColumn(x, y, ch, color, label) {
+  // A visual cylinder showing channel count as height
+  const h = Math.log2(ch + 1) * 0.6;
+  const geo = new THREE.CylinderGeometry(0.15, 0.15, h, 8, 1, true);
+  const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.25, side: THREE.DoubleSide });
+  const cyl = new THREE.Mesh(geo, mat);
+  cyl.position.set(x, y + h/2, 0);
+  scene.add(cyl);
+
+  // Height tick line
+  const tickMat = new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.3 });
+  const tickPts = [new THREE.Vector3(x, y, 0), new THREE.Vector3(x, y+h, 0)];
+  const tickGeo = new THREE.BufferGeometry().setFromPoints(tickPts);
+  scene.add(new THREE.Line(tickGeo, tickMat));
+}
+
+// Add dimension columns under each object
+objects.forEach((obj, i) => {
+  const l = layers[i];
+  const ch = l.dims.length === 1 ? l.dims[0] : l.dims[0];
+  addDimColumn(l.posX, -2.5, ch, l.color);
+});
+
+// ── Floating particles representing data ──
+const particlesGeo = new THREE.BufferGeometry();
+const particlesCount = 300;
+const positions = new Float32Array(particlesCount * 3);
+const colors = new Float32Array(particlesCount * 3);
+for (let i = 0; i < particlesCount; i++) {
+  positions[i*3] = (Math.random() - 0.5) * 14;
+  positions[i*3+1] = -2 + Math.random() * 6;
+  positions[i*3+2] = (Math.random() - 0.5) * 3;
+  colors[i*3] = 0.3 + Math.random() * 0.2;
+  colors[i*3+1] = 0.3 + Math.random() * 0.3;
+  colors[i*3+2] = 0.5 + Math.random() * 0.3;
+}
+particlesGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+particlesGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+const particlesMat = new THREE.PointsMaterial({
+  size: 0.04,
+  vertexColors: true,
+  transparent: true,
+  opacity: 0.5,
+});
+const particles = new THREE.Points(particlesGeo, particlesMat);
+scene.add(particles);
+
+// ── Raycaster for tooltip ──
+const raycaster = new THREE.Raycaster();
+const mouse = new THREE.Vector2();
+const tooltip = document.createElement('div');
+tooltip.style.cssText = 'position:absolute;background:rgba(13,17,23,0.94);color:#c9d1d9;padding:12px 16px;border-radius:8px;font-size:12px;pointer-events:none;display:none;max-width:300px;border:1px solid #30363d;z-index:10;font-family:Georgia,serif;line-height:1.6;';
+document.body.appendChild(tooltip);
+
+window.addEventListener('mousemove', e => {
+  mouse.x = (e.clientX / W) * 2 - 1;
+  mouse.y = -(e.clientY / H) * 2 + 1;
+  raycaster.setFromCamera(mouse, camera);
+  const intersects = raycaster.intersectObjects(objects);
+  if (intersects.length > 0) {
+    const d = intersects[0].object.userData;
+    const dimStr = d.dims.length === 1 ? `ℝ<sup>${d.dims[0]}</sup>` : `ℝ<sup>${d.dims[0]}×${d.dims[1]}×${d.dims[2]}</sup>`;
+    tooltip.innerHTML = `<b style="color:#${d.color.toString(16).padStart(6,'0')}">${d.name}</b><br/>向量空间: ${dimStr}`;
+    tooltip.style.display = 'block';
+    tooltip.style.left = (e.clientX + 15) + 'px';
+    tooltip.style.top = (e.clientY - 15) + 'px';
+  } else {
+    tooltip.style.display = 'none';
+  }
+});
+
+// ── Animate ──
+function animate() {
+  requestAnimationFrame(animate);
+  controls.update();
+  particles.rotation.y += 0.0003;
+  renderer.render(scene, camera);
+}
+animate();
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+</script>
+</body></html>

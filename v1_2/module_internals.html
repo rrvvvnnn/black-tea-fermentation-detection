@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PhysicsGuidedNN V1.2 · 模块内部结构</title>
+<style>
+:root { color-scheme: light; }
+* { margin:0; padding:0; box-sizing:border-box; }
+body { background:#fff; font-family:'Georgia','Times New Roman',serif; padding:20px 0; }
+.paper { max-width:1400px; margin:0 auto; }
+h2 { text-align:center; font-size:15px; font-weight:700; color:#111; margin:30px 0 10px 0; }
+svg { width:100%; height:auto; display:block; }
+.caption { text-align:center; font-size:10px; color:#555; margin-top:6px; font-style:italic; line-height:1.5; }
+</style></head>
+<body>
+<div class="paper">
+
+<h2>图2. 模块内部结构详解</h2>
+
+<!-- ═══════════════ MODULE 1: Conv+BN+ReLU ═══════════════════ -->
+<svg viewBox="0 0 1400 420" xmlns="http://www.w3.org/2000/svg">
+<defs>
+  <linearGradient id="gbIn" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#e3f2fd"/><stop offset="100%" stop-color="#bbdefb"/></linearGradient>
+  <linearGradient id="gbKer" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#c8e6c9"/><stop offset="100%" stop-color="#a5d6a7"/></linearGradient>
+  <linearGradient id="gbOut" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#a5d6a7"/><stop offset="100%" stop-color="#81c784"/></linearGradient>
+  <linearGradient id="gbDS" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#fff9c4"/><stop offset="100%" stop-color="#fff176"/></linearGradient>
+  <linearGradient id="gbGAP" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#fce4ec"/><stop offset="100%" stop-color="#f8bbd0"/></linearGradient>
+  <linearGradient id="gbSE" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#fff8e1"/><stop offset="100%" stop-color="#ffecb3"/></linearGradient>
+  <filter id="shM"><feDropShadow dx="0" dy="0.5" stdDeviation="1" flood-opacity="0.1"/></filter>
+</defs>
+
+<!-- ── Module label ── -->
+<text x="700" y="24" text-anchor="middle" font-family="Georgia,serif" font-size="13" font-weight="700" fill="#111">图2a. 标准卷积层 Conv + BatchNorm + ReLU6</text>
+
+<!-- Input tensor: 3-channel grid -->
+<rect x="60" y="50" width="120" height="80" rx="4" fill="url(#gbIn)" stroke="#42a5f5" stroke-width="1.5"/>
+<text x="120" y="68" text-anchor="middle" font-family="Consolas,monospace" font-size="8" fill="#1565c0">输入特征图</text>
+<text x="120" y="82" text-anchor="middle" font-family="Consolas,monospace" font-size="9" fill="#0d47a1">(C_in=3)</text>
+<!-- Grid pattern visualization -->
+<g transform="translate(72, 88)">
+  <rect x="0" y="0" width="96" height="36" fill="none" stroke="#bbdefb" stroke-width="0.5"/>
+  <line x1="32" y1="0" x2="32" y2="36" stroke="#bbdefb" stroke-width="0.3"/>
+  <line x1="64" y1="0" x2="64" y2="36" stroke="#bbdefb" stroke-width="0.3"/>
+  <line x1="0" y1="12" x2="96" y2="12" stroke="#bbdefb" stroke-width="0.3"/>
+  <line x1="0" y1="24" x2="96" y2="24" stroke="#bbdefb" stroke-width="0.3"/>
+</g>
+<text x="120" y="140" text-anchor="middle" font-family="Consolas,monospace" font-size="7" fill="#64b5f6">H × W 空间</text>
+
+<!-- Arrow to kernel -->
+<line x1="180" y1="90" x2="230" y2="90" stroke="#888" stroke-width="1.5" marker-end="url(#aB)"/>
+
+<!-- Conv kernel matrix representation -->
+<rect x="230" y="50" width="100" height="80" rx="4" fill="url(#gbKer)" stroke="#66bb6a" stroke-width="1.5"/>
+<text x="280" y="68" text-anchor="middle" font-family="Consolas,monospace" font-size="8" fill="#1b5e20">卷积核</text>
+<text x="280" y="82" text-anchor="middle" font-family="Consolas,monospace" font-size="7" fill="#388e3c">C_out × C_in</text>
+<text x="280" y="96" text-anchor="middle" font-family="Consolas,monospace" font-size="9" fill="#2e7d32">16 × 3 ×3×3</text>
+<text x="280" y="112" text-anchor="middle" font-family="Consolas,monospace" font-size="7" fill="#81c784">16个 3×3×3核</text>
+<text x="280" y="126" text-anchor="middle" font-family="Consolas,monospace" font-size="7" fill="#81c784">stride=2 压缩空间</text>
+
+<!-- 3×3 kernel visualization -->
+<g transform="translate(255, 68)">
+  <rect x="0" y="0" width="51" height="51" fill="none" stroke="#a5d6a7" stroke-width="0.8"/>
+  <line x1="17" y1="0" x2="17" y2="51" stroke="#a5d6a7" stroke-width="0.3"/>
+  <line x1="34" y1="0" x2="34" y2="51" stroke="#a5d6a7" stroke-width="0.3"/>
+  <line x1="0" y1="17" x2="51" y2="17" stroke="#a5d6a7" stroke-width="0.3"/>
+  <line x1="0" y1="34" x2="51" y2="34" stroke="#a5d6a7" stroke-width="0.3"/>
+  <circle cx="8" cy="8" r="3" fill="#2e7d32" opacity="0.6"/>
+  <circle cx="25" cy="8" r="3" fill="#2e7d32" opacity="0.4"/>
+  <circle cx="42" cy="8" r="3" fill="#2e7d32" opacity="0.7"/>
+  <circle cx="8" cy="25" r="3" fill="#2e7d32" opacity="0.3"/>
+  <circle cx="25" cy="25" r="3" fill="#2e7d32" opacity="0.8"/>
+  <circle cx="42" cy="25" r="3" fill="#2e7d32" opacity="0.5"/>
+  <circle cx="8" cy="42" r="3" fill="#2e7d32" opacity="0.6"/>
+  <circle cx="25" cy="42" r="3" fill="#2e7d32" opacity="0.4"/>
+  <circle cx="42" cy="42" r="3" fill="#2e7d32" opacity="0.7"/>
+</g>
+
+<line x1="330" y1="90" x2="380" y2="90" stroke="#888" stroke-width="1.5" marker-end="url(#aB)"/>
+
+<!-- BN + ReLU -->
+<rect x="380" y="50" width="100" height="80" rx="4" fill="url(#gbKer)" stroke="#ffa726" stroke-width="1.5"/>
+<text x="430" y="68" text-anchor="middle" font-family="Consolas,monospace" font-size="8" fill="#e65100">BatchNorm</text>
+<text x="430" y="82" text-anchor="middle" font-family="Consolas,monospace" font-size="7" fill="#f57c00">归一化每通道</text>
+<text x="430" y="96" text-anchor="middle" font-family="Consolas,monospace" font-size="7" fill="#f57c00">μ,σ² → 标准化</text>
+<text x="430" y="112" text-anchor="middle" font-family="Consolas,monospace" font-size="7" fill="#f57c00">γ·x̂+β 缩放平移</text>
+<text x="430" y="126" text-anchor="middle" font-family="Consolas,monospace" font-size="7" fill="#f57c00">16×4=64 参数</text>
+
+<line x1="480" y1="90" x2="530" y2="90" stroke="#888" stroke-width="1.5" marker-end="url(#aB)"/>
+
+<!-- ReLU6 output -->
+<rect x="530" y="50" width="130" height="80" rx="4" fill="url(#gbOut)" stroke="#81c784" stroke-width="1.5"/>
+<text x="595" y="68" text-anchor="middle" font-family="Consolas,monospace" font-size="8" fill="#1b5e20">ReLU6 激活</text>
+<text x="595" y="82" text-anchor="middle" font-family="Consolas,monospace" font-size="7" fill="#388e3c">clip(x, 0, 6)</text>
+<text x="595" y="100" text-anchor="middle" font-family="Consolas,monospace" font-size="7" fill="#388e3c">→ 输出 (C_out,</text>
+<text x="595" y="113" text-anchor="middle" font-family="Consolas,monospace" font-size="7" fill="#388e3c">    H/2, W/2)</text>
+<text x="595" y="126" text-anchor="middle" font-family="Consolas,monospace" font-size="7" fill="#81c784">例如 (16,112,112)</text>
+
+<!-- Arrow to next -->
+<line x1="660" y1="90" x2="710" y2="90" stroke="#66bb6a" stroke-width="2" marker-end="url(#aB)"/>
+
+<text x="700" y="160" text-anchor="middle" font-family="Georgia,serif" font-size="9" font-weight="600" fill="#333">图2b. 深度可分离卷积 (Depthwise Separable Conv)</text>
+
+<!-- ═══════════════ MODULE 2: DSConv ═══════════════════ -->
+<rect x="60" y="180" width="100" height="50" rx="4" fill="url(#gbIn)" stroke="#42a5f5" stroke-width="1.2"/>
+<text x="110" y="200" text-anchor="middle" font-family="Consolas,monospace" font-size="8" fill="#1565c0">输入 (16,56,56)</text>
+<text x="110" y="216" text-anchor="middle" font-family="Consolas,monospace" font-size="7" fill="#64b5f6">C=16通道</text>
+
+<line x1="160" y1="205" x2="200" y2="205" stroke="#888" stroke-width="1.2" marker-end="url(#aB)"/>
+
+<!-- Depthwise -->
+<rect x="200" y="170" width="160" height="70" rx="4" fill="url(#gbDS)" stroke="#fdd835" stroke-width="1.5" filter="url(#shM)"/>
+<text x="280" y="190" text-anchor="middle" font-family="Consolas,monospace" font-size="8" fill="#f57f17">Depthwise Conv ★</text>
+<text x="280" y="204" text-anchor="middle" font-family="Consolas,monospace" font-size="7" fill="#f9a825">groups=C_in=16</text>
+<text x="280" y="218" text-anchor="middle" font-family="Consolas,monospace" font-size="7" fill="#f9a825">每通道独立3×3卷积</text>
+<text x="280" y="232" text-anchor="middle" font-family="Consolas,monospace" font-size="7" fill="#fbc02d">16×1×3×3 = 144 参数</text>
+
+<!-- Visual: 16 independent kernels -->
+<g transform="translate(220, 178)" opacity="0.6">
+  <rect x="0" y="0" width="4" height="12" fill="#f57f17"/>
+  <rect x="6" y="0" width="4" height="12" fill="#f57f17"/>
+  <rect x="12" y="0" width="4" height="12" fill="#f57f17"/>
+  <rect x="18" y="0" width="4" height="12" fill="#f57f17"/>
+  <rect x="24" y="0" width="4" height="12" fill="#f57f17"/>
+  <rect x="30" y="0" width="4" height="12" fill="#f57f17"/>
+  <rect x="36" y="0" width="4" height="12" fill="#f57f17"/>
+  <rect x="42" y="0" width="4" height="12" fill="#f57f17"/>
+  <rect x="48" y="0" width="4" height="12" fill="#f57f17"/>
+  <rect x="54" y="0" width="4" height="12" fill="#f57f17"/>
+  <rect x="60" y="0" width="4" height="12" fill="#f57f17"/>
+  <rect x="66" y="0" width="4" height="12" fill="#f57f17"/>
+  <rect x="72" y="0" width="4" height="12" fill="#f57f17"/>
+  <rect x="78" y="0" width="4" height="12" fill="#f57f17"/>
+  <rect x="84" y="0" width="4" height="12" fill="#f57f17"/>
+  <rect x="90" y="0" width="4" height="12" fill="#f57f17"/>
+</g>
+
+<line x1="360" y1="205" x2="400" y2="205" stroke="#888" stroke-width="1.2" marker-end="url(#aB)"/>
+
+<!-- Pointwise -->
+<rect x="400" y="170" width="120" height="70" rx="4" fill="url(#gbKer)" stroke="#66bb6a" stroke-width="1.5" filter="url(#shM)"/>
+<text x="460" y="190" text-anchor="middle" font-family="Consolas,monospace" font-size="8" fill="#1b5e20">Pointwise Conv</text>
+<text x="460" y="204" text-anchor="middle" font-family="Consolas,monospace" font-size="7" fill="#388e3c">1×1 跨通道混合</text>
+<text x="460" y="218" text-anchor="middle" font-family="Consolas,monospace" font-size="7" fill="#388e3c">C_out=32</text>
+<text x="460" y="232" text-anchor="middle" font-family="Consolas,monospace" font-size="7" fill="#81c784">32×16×1×1 = 512p</text>
+
+<line x1="520" y1="205" x2="570" y2="205" stroke="#888" stroke-width="1.2" marker-end="url(#aB)"/>
+
+<!-- BN+ReLU -->
+<rect x="570" y="170" width="110" height="70" rx="4" fill="url(#gbOut)" stroke="#81c784" stroke-width="1.5" filter="url(#shM)"/>
+<text x="625" y="190" text-anchor="middle" font-family="Consolas,monospace" font-size="8" fill="#1b5e20">BN + ReLU6</text>
+<text x="625" y="208" text-anchor="middle" font-family="Consolas,monospace" font-size="7" fill="#388e3c">stride=2: 56→28</text>
+<text x="625" y="224" text-anchor="middle" font-family="Consolas,monospace" font-size="7" fill="#388e3c">DW 144p + PW 512p</text>
+<text x="625" y="238" text-anchor="middle" font-family="Consolas,monospace" font-size="7" fill="#81c784">= 656 参数</text>
+
+<line x1="680" y1="205" x2="720" y2="205" stroke="#66bb6a" stroke-width="1.5" marker-end="url(#aB)"/>
+
+<text x="730" y="210" font-family="Consolas,monospace" font-size="9" fill="#2e7d32">→ (32, 56, 56)</text>
+
+<!-- ═══════════════ MODULE 3: Structured Spatial Attention ═══════════════════ -->
+<text x="700" y="270" text-anchor="middle" font-family="Georgia,serif" font-size="9" font-weight="600" fill="#333">图2c. 结构化空间注意力 — 小块分类 + 连续性 + 加权GAP</text>
+
+<rect x="60" y="290" width="80" height="40" rx="4" fill="url(#gbIn)" stroke="#42a5f5" stroke-width="1"/>
+<text x="100" y="308" text-anchor="middle" font-family="Consolas,monospace" font-size="7" fill="#1565c0">特征图</text>
+<text x="100" y="322" text-anchor="middle" font-family="Consolas,monospace" font-size="7" fill="#64b5f6">(64,28,28)</text>
+
+<line x1="140" y1="310" x2="175" y2="310" stroke="#d32f2f" stroke-width="1.2" marker-end="url(#aR)"/>
+
+<!-- Patch extraction visualization -->
+<rect x="180" y="280" width="200" height="60" rx="4" fill="#fff5f5" stroke="#ef9a9a" stroke-width="1.2"/>
+<text x="280" y="296" text-anchor="middle" font-family="Consolas,monospace" font-size="7" fill="#c62828">7×7 块切成49个小块</text>
+<!-- Mini grid showing patches -->
+<g transform="translate(210, 302)">
+  <rect x="0" y="0" width="28" height="28" fill="none" stroke="#ef9a9a" stroke-width="0.5"/>
+  <line x1="4" y1="0" x2="4" y2="28" stroke="#ef9a9a" stroke-width="0.2"/><line x1="8" y1="0" x2="8" y2="28" stroke="#ef9a9a" stroke-width="0.2"/>
+  <line x1="12" y1="0" x2="12" y2="28" stroke="#ef9a9a" stroke-width="0.2"/><line x1="16" y1="0" x2="16" y2="28" stroke="#ef9a9a" stroke-width="0.2"/>
+  <line x1="20" y1="0" x2="20" y2="28" stroke="#ef9a9a" stroke-width="0.2"/><line x1="24" y1="0" x2="24" y2="28" stroke="#ef9a9a" stroke-width="0.2"/>
+  <line x1="0" y1="4" x2="28" y2="4" stroke="#ef9a9a" stroke-width="0.2"/><line x1="0" y1="8" x2="28" y2="8" stroke="#ef9a9a" stroke-width="0.2"/>
+  <line x1="0" y1="12" x2="28" y2="12" stroke="#ef9a9a" stroke-width="0.2"/><line x1="0" y1="16" x2="28" y2="16" stroke="#ef9a9a" stroke-width="0.2"/>
+  <line x1="0" y1="20" x2="28" y2="20" stroke="#ef9a9a" stroke-width="0.2"/><line x1="0" y1="24" x2="28" y2="24" stroke="#ef9a9a" stroke-width="0.2"/>
+</g>
+<text x="280" y="336" text-anchor="middle" font-family="Consolas,monospace" font-size="6" fill="#ef9a9a">每块 4×4像素×64通道</text>
+
+<line x1="380" y1="310" x2="420" y2="310" stroke="#d32f2f" stroke-width="1.2" marker-end="url(#aR)"/>
+
+<!-- Per-patch feature extraction -->
+<rect x="420" y="280" width="150" height="60" rx="4" fill="url(#gbGAP)" stroke="#f48fb1" stroke-width="1.2"/>
+<text x="495" y="296" text-anchor="middle" font-family="Consolas,monospace" font-size="7" fill="#880e4f">逐块特征提取</text>
+<text x="495" y="310" text-anchor="middle" font-family="Consolas,monospace" font-size="7" fill="#ad1457">每块: 64ch mean + 64ch std</text>
+<text x="495" y="324" text-anchor="middle" font-family="Consolas,monospace" font-size="7" fill="#ad1457">= (128,) 特征向量</text>
+<text x="495" y="338" text-anchor="middle" font-family="Consolas,monospace" font-size="7" fill="#ad1457">49 块 ×128维 → MLP</text>
+
+<line x1="570" y1="310" x2="610" y2="310" stroke="#d32f2f" stroke-width="1.2" marker-end="url(#aR)"/>
+
+<!-- MLP classifier -->
+<rect x="610" y="275" width="180" height="70" rx="4" fill="url(#gbGAP)" stroke="#e53935" stroke-width="1.5" filter="url(#shM)"/>
+<text x="700" y="292" text-anchor="middle" font-family="Consolas,monospace" font-size="8" fill="#b71c1c">小块分类 MLP</text>
+<text x="700" y="308" text-anchor="middle" font-family="Consolas,monospace" font-size="7" fill="#c62828">128→32→3</text>
+<text x="700" y="322" text-anchor="middle" font-family="Consolas,monospace" font-size="7" fill="#c62828">→ softmax [托盘,茎,叶]</text>
+<text x="700" y="338" text-anchor="middle" font-family="Consolas,monospace" font-size="7" fill="#c62828">≈ 4,000 参数</text>
+
+<line x1="790" y1="310" x2="830" y2="310" stroke="#d32f2f" stroke-width="1.2" marker-end="url(#aR)"/>
+
+<!-- Weighted GAP -->
+<rect x="830" y="280" width="160" height="60" rx="4" fill="url(#gbGAP)" stroke="#f48fb1" stroke-width="1.2" filter="url(#shM)"/>
+<text x="910" y="296" text-anchor="middle" font-family="Consolas,monospace" font-size="8" fill="#880e4f">加权 GAP</text>
+<text x="910" y="310" text-anchor="middle" font-family="Consolas,monospace" font-size="7" fill="#ad1457">∑(块特征 × 类型权重)</text>
+<text x="910" y="324" text-anchor="middle" font-family="Consolas,monospace" font-size="7" fill="#ad1457">/ ∑(类型权重)</text>
+<text x="910" y="338" text-anchor="middle" font-family="Consolas,monospace" font-size="7" fill="#ad1457">托盘权重=0 跳过</text>
+
+<line x1="990" y1="310" x2="1030" y2="310" stroke="#d32f2f" stroke-width="1.5" marker-end="url(#aR)"/>
+
+<text x="1050" y="314" font-family="Consolas,monospace" font-size="9" fill="#c62828">→ (64,) 主特征</text>
+
+<!-- ═══════════════ MODULE 4: SE + 1D + Heads ═══════════════════ -->
+<text x="700" y="370" text-anchor="middle" font-family="Georgia,serif" font-size="9" font-weight="600" fill="#333">图2d. SE通道注意力 → 1D压缩 → 三路头融合</text>
+
+<rect x="60" y="390" width="80" height="28" rx="3" fill="url(#gbIn)" stroke="#42a5f5" stroke-width="1"/>
+<text x="100" y="408" text-anchor="middle" font-family="Consolas,monospace" font-size="7" fill="#1565c0">合并特征 (82,)</text>
+
+<line x1="140" y1="404" x2="175" y2="404" stroke="#f57c00" stroke-width="1.2" marker-end="url(#aB)"/>
+
+<!-- SE block -->
+<rect x="180" y="380" width="220" height="48" rx="4" fill="url(#gbSE)" stroke="#ffa726" stroke-width="1.5" filter="url(#shM)"/>
+<text x="290" y="398" text-anchor="middle" font-family="Consolas,monospace" font-size="7" fill="#e65100">SE: FC(82→20)→ReLU→Drop(0.2)</text>
+<text x="290" y="412" text-anchor="middle" font-family="Consolas,monospace" font-size="7" fill="#e65100">→FC(20→82)→Sigmoid → 82维权重</text>
+<text x="290" y="424" text-anchor="middle" font-family="Consolas,monospace" font-size="7" fill="#f57c00">前64维×stage1特征图 → 调制</text>
+
+<line x1="400" y1="404" x2="435" y2="404" stroke="#f57c00" stroke-width="1.2" marker-end="url(#aB)"/>
+
+<!-- 1D Compression -->
+<rect x="440" y="380" width="180" height="48" rx="4" fill="url(#gbOut)" stroke="#81c784" stroke-width="1.5" filter="url(#shM)"/>
+<text x="530" y="398" text-anchor="middle" font-family="Consolas,monospace" font-size="7" fill="#2e7d32">1D压缩: (64,28,28)</text>
+<text x="530" y="412" text-anchor="middle" font-family="Consolas,monospace" font-size="7" fill="#2e7d32">Pool H→Conv1d(64→32,k=3)</text>
+<text x="530" y="424" text-anchor="middle" font-family="Consolas,monospace" font-size="7" fill="#43a047">→ReLU→Pool W → (32,)</text>
+
+<line x1="620" y1="404" x2="655" y2="404" stroke="#7b1fa2" stroke-width="1.2" marker-end="url(#aB)"/>
+
+<!-- Three heads -->
+<rect x="660" y="380" width="100" height="22" rx="3" fill="#ede7f6" stroke="#b39ddb" stroke-width="1"/>
+<text x="710" y="394" text-anchor="middle" font-family="Consolas,monospace" font-size="7" fill="#5e35b1">head_rg → R/G</text>
+
+<rect x="660" y="406" width="100" height="22" rx="3" fill="#ede7f6" stroke="#b39ddb" stroke-width="1"/>
+<text x="710" y="420" text-anchor="middle" font-family="Consolas,monospace" font-size="7" fill="#5e35b1">head_g  → G</text>
+
+<line x1="760" y1="391" x2="795" y2="391" stroke="#7b1fa2" stroke-width="1"/>
+<line x1="760" y1="417" x2="795" y2="417" stroke="#7b1fa2" stroke-width="1"/>
+
+<!-- Fusion -->
+<rect x="800" y="388" width="150" height="44" rx="6" fill="#5e35b1" stroke="#311b92" stroke-width="1.5" filter="url(#shM)"/>
+<text x="875" y="406" text-anchor="middle" font-family="Consolas,monospace" font-size="8" fill="#fff">relu(wr)×rg + relu(wg)×g</text>
+<text x="875" y="420" text-anchor="middle" font-family="Consolas,monospace" font-size="8" fill="#e1bee7">+ relu(wb)×bg + fbias</text>
+
+<line x1="950" y1="410" x2="985" y2="410" stroke="#5e35b1" stroke-width="1.5" marker-end="url(#aB)"/>
+
+<rect x="990" y="390" width="100" height="40" rx="20" fill="#311b92" stroke="#1a0033" stroke-width="2"/>
+<text x="1040" y="408" text-anchor="middle" font-family="Georgia,serif" font-size="11" font-weight="700" fill="#fff">0-100%</text>
+</svg>
+
+<p class="caption"><b>图2. 模块内部结构详解。</b> (a) 标准Conv+BN+ReLU6: 卷积核矩阵→通道归一化→激活截断。(b) 深度可分离卷积: Depthwise(每通道独立3×3)+Pointwise(1×1跨通道混合),参数从4608→656(节省7×)。(c) 结构化空间注意力: 7×7块切分→逐块(均值+标准差,128维)→MLP三分类型→加权GAP(托盘权重=0)。(d) SE+1D+三路头: 82维输入→SE权重调制→1D光谱压缩(64,28,28)→(32,)→三个线性头→物理融合→0-100%。</p>
+
+</div>
+</body></html>
